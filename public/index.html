@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>The Mentor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-state="idle" data-session="off">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span>The Mentor</span>
+    </div>
+    <div class="meta">
+      <span class="timer" id="timer">00:00</span>
+      <button class="chip" id="voiceChip" title="Voice settings"><span class="dot"></span><span id="voiceName">Connect ElevenLabs</span></button>
+      <button class="chip icon" id="settingsBtn" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="orb-wrap">
+      <canvas id="orb" width="720" height="720" aria-label="Voice orb. Tap to talk or interrupt."></canvas>
+      <div class="ring" aria-hidden="true"></div>
+    </div>
+
+    <div class="state-pill" id="statusPill"><span class="pulse"></span><span id="status">Ready when you are</span></div>
+
+    <p id="caption" class="caption">
+      You don't grow by avoiding the storm.<br /><em>You grow by learning how to stand in it.</em>
+    </p>
+
+    <div class="suggestions" id="suggestions">
+      <button class="suggest" data-text="I feel stuck and I don't know where to start.">I feel stuck</button>
+      <button class="suggest" data-text="Help me build real discipline.">Build discipline</button>
+      <button class="suggest" data-text="People judged me today and it's eating at me.">I was judged today</button>
+      <button class="suggest" data-text="Everything feels like it's falling apart.">Things are falling apart</button>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <button id="start" class="cta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+      Start conversation
+    </button>
+
+    <div class="call-controls" id="callControls">
+      <button class="icon-btn" id="keyboardBtn" title="Type instead (T)" aria-label="Type instead">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm1 3v2h2V9H5Zm4 0v2h2V9H9Zm4 0v2h2V9h-2Zm4 0v2h2V9h-2ZM7 13v2h10v-2H7Z"/></svg>
+      </button>
+      <button class="icon-btn" id="muteBtn" title="Mute microphone" aria-label="Mute microphone" aria-pressed="false">
+        <svg class="mic-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        <svg class="mic-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12h-2c0 .74-.16 1.44-.45 2.07l1.48 1.48A6.96 6.96 0 0 0 19 12Zm-4-.17V6a3 3 0 0 0-5.94-.6L15 11.83ZM4.27 3 3 4.27l6 6V12a3 3 0 0 0 4.53 2.58l1.53 1.53A5 5 0 0 1 7 12H5a7 7 0 0 0 6 6.92V21h2v-2.08a6.9 6.9 0 0 0 3.32-1.36L19.73 21 21 19.73 4.27 3Z"/></svg>
+      </button>
+      <button class="icon-btn end" id="end" title="End conversation" aria-label="End conversation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85a.99.99 0 0 1-1.4-.02L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.48a1 1 0 0 1-1.4.02 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z"/></svg>
+      </button>
+      <button class="icon-btn" id="toggleLog" title="Transcript" aria-label="Show transcript">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7l-5 4V6a2 2 0 0 1 2-2Zm2 5v2h12V9H6Zm0 4v2h8v-2H6Z"/></svg>
+      </button>
+    </div>
+
+    <form id="textForm" class="text-form">
+      <input id="textInput" placeholder="Type your thoughts..." autocomplete="off" />
+      <button type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg>
+      </button>
+    </form>
+  </footer>
+
+  <aside class="drawer" id="drawer" aria-label="Transcript">
+    <div class="drawer-head">
+      <span>Transcript</span>
+      <button class="close" id="closeLog" aria-label="Close transcript">&times;</button>
+    </div>
+    <div class="log" id="log"><p class="empty">Your conversation will appear here.</p></div>
+  </aside>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="settingsTitle">Settings</h2>
+          <p class="hint">Connect the mentor's mind and voice.</p>
+        </div>
+        <button class="close" id="closeSettings" aria-label="Close settings">&times;</button>
+      </div>
+
+      <h3 class="section-title"><span>Mind</span> Anthropic</h3>
+
+      <form class="connect" id="anthropicForm">
+        <label for="anthropicInput">Anthropic API key</label>
+        <div class="key-row">
+          <input id="anthropicInput" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
+          <button type="submit" class="btn-primary" id="anthropicBtn">Connect</button>
+        </div>
+        <p class="hint">
+          Create one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API Keys</a>.
+          It lets the mentor think and reply. Saved only on this computer, in your <code>.env.local</code> file.
+        </p>
+        <p class="error" id="anthropicError" hidden></p>
+      </form>
+
+      <div class="account" id="anthropicConnected" hidden>
+        <span class="dot live"></span>
+        <span>Connected · key ending <b id="anthropicHint">····</b></span>
+        <button class="link" id="anthropicDisconnect">Disconnect</button>
+      </div>
+
+      <h3 class="section-title"><span>Voice</span> ElevenLabs</h3>
+
+      <!-- Not connected -->
+      <form class="connect" id="connectForm">
+        <label for="keyInput">ElevenLabs API key</label>
+        <div class="key-row">
+          <input id="keyInput" type="password" placeholder="sk_..." autocomplete="off" spellcheck="false" />
+          <button type="submit" class="btn-primary" id="connectBtn">Connect</button>
+        </div>
+        <p class="hint">
+          Find it at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a>.
+          Give it <b>Text to Speech</b> and <b>Voices (read)</b> access. It's saved only on this computer, in your <code>.env.local</code> file.
+        </p>
+        <p class="error" id="connectError" hidden></p>
+      </form>
+
+      <!-- Connected -->
+      <div class="connected" id="connectedView" hidden>
+        <div class="account">
+          <span class="dot live"></span>
+          <span>Connected · key ending <b id="keyHint">····</b></span>
+          <button class="link" id="disconnectBtn">Disconnect</button>
+        </div>
+        <div class="voice-tools">
+          <input id="voiceSearch" type="search" placeholder="Search voices..." autocomplete="off" />
+          <div class="seg" role="group" aria-label="Filter by gender">
+            <button data-gender="female" aria-pressed="true">Female</button>
+            <button data-gender="male" aria-pressed="false">Male</button>
+            <button data-gender="" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div class="voice-list" id="voiceList"><p class="hint">Loading voices...</p></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
