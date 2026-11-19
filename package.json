@@ -5,14 +5,14 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node --env-file-if-exists=.env --env-file=.env.local server.js"
+    "start": "node --env-file-if-exists=.env --env-file=.env.local server.js",
+    "agent:sync": "node --env-file-if-exists=.env --env-file=.env.local scripts/sync-agent.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.10.0",
     "@elevenlabs/client": "^1.37.1",
     "@elevenlabs/elevenlabs-js": "^2.79.0"
   }

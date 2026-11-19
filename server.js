@@ -1,18 +1,15 @@
 import http from "node:http";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { Readable } from "node:stream";
-import Anthropic from "@anthropic-ai/sdk";
 import { ElevenLabsClient, ElevenLabsError } from "@elevenlabs/elevenlabs-js";
-import { SYSTEM_PROMPT } from "./persona.js";
+import { syncAgent } from "./agent.js";
 
-// Env files are loaded by `npm start` (node --env-file-if-exists=...).
-// ElevenLabs settings changed on the website are saved to .env.local,
+// Env files are loaded by `npm start` (node --env-file...).
+// Settings changed on the website are saved to .env.local,
 // the file the ElevenLabs CLI created for the key.
 const ENV_PATH = join(import.meta.dirname, ".env.local");
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 
 // ElevenLabs settings can be changed from the website, so they live here
 // rather than in constants. "Sarah" - a mature, reassuring female premade voice.
@@ -20,7 +17,7 @@ const eleven = {
   key: process.env.ELEVENLABS_API_KEY || "",
   voiceId: process.env.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
   voiceName: process.env.ELEVENLABS_VOICE_NAME || "Sarah",
-  model: process.env.ELEVENLABS_MODEL || "eleven_multilingual_v2",
+  agentId: process.env.ELEVENLABS_AGENT_ID || "",
 };
 
 // One ElevenLabs client per key, rebuilt when the key is changed in the app.
@@ -34,26 +31,8 @@ function getEleven(key = eleven.key) {
   return elevenClient;
 }
 
-// The Anthropic key can also be set from the website. With no key the SDK
-// falls back to its other credential sources (e.g. an `ant auth login` profile).
-let anthropicKey = process.env.ANTHROPIC_API_KEY || "";
-let client = anthropicKey ? new Anthropic({ apiKey: anthropicKey }) : new Anthropic();
-
-// Checks a key with a free request before saving it.
-async function checkAnthropicKey(key) {
-  try {
-    await new Anthropic({ apiKey: key }).models.retrieve(MODEL);
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) throw new Error("Anthropic rejected this key.");
-    if (err instanceof Anthropic.PermissionDeniedError) throw new Error("This key isn't allowed to use the API.");
-    if (err instanceof Anthropic.NotFoundError) throw new Error(`This key can't use ${MODEL}.`);
-    if (err instanceof Anthropic.APIConnectionError) throw new Error("Couldn't reach Anthropic. Check your internet connection.");
-    if (err instanceof Anthropic.APIError) throw new Error(`Anthropic error ${err.status ?? ""}`.trim());
-    throw err;
-  }
-}
 const PUBLIC_DIR = join(import.meta.dirname, "public");
-// Browser build of @elevenlabs/client (exposes window.ElevenLabsClient), used for live transcription.
+// Browser build of @elevenlabs/client (exposes window.ElevenLabsClient), used to talk to the agent.
 const CLIENT_BUNDLE = join(import.meta.dirname, "node_modules/@elevenlabs/client/dist/lib.iife.js");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 
@@ -77,7 +56,7 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-// Writes (or removes, when value is "") KEY=value lines in .env so settings
+// Writes (or removes, when value is "") KEY=value lines in .env.local so settings
 // made on the website survive a restart.
 async function saveEnv(values) {
   let text = "";
@@ -95,8 +74,6 @@ async function saveEnv(values) {
 
 function publicConfig() {
   return {
-    anthropic: Boolean(anthropicKey),
-    anthropicHint: anthropicKey ? anthropicKey.slice(-4) : null,
     elevenlabs: Boolean(eleven.key),
     keyHint: eleven.key ? eleven.key.slice(-4) : null,
     voiceId: eleven.voiceId,
@@ -104,20 +81,20 @@ function publicConfig() {
   };
 }
 
+function describeElevenError(err) {
+  if (!(err instanceof ElevenLabsError)) return err.message || "Something went wrong.";
+  const detail = err.body?.detail?.message || err.body?.detail?.status || "";
+  if (err.statusCode === 401) return "ElevenLabs rejected this key." + (detail ? ` (${detail})` : "");
+  if (/quota|credit|limit/i.test(detail)) return `ElevenLabs: ${detail}`;
+  return `ElevenLabs error ${err.statusCode ?? ""}${detail ? `: ${detail}` : ""}`.trim();
+}
+
 async function fetchVoices(key) {
   let voices;
   try {
     ({ voices } = await getEleven(key).voices.getAll());
   } catch (err) {
-    if (err instanceof ElevenLabsError) {
-      const detail = err.body?.detail?.message || err.body?.detail?.status || "";
-      throw new Error(
-        err.statusCode === 401
-          ? "ElevenLabs rejected this key." + (detail ? ` (${detail})` : "")
-          : `ElevenLabs error ${err.statusCode ?? ""}`.trim(),
-      );
-    }
-    throw err;
+    throw new Error(describeElevenError(err));
   }
   return voices.map((v) => ({
     id: v.voiceId,
@@ -131,128 +108,41 @@ async function fetchVoices(key) {
   }));
 }
 
-function describeClaudeError(err) {
-  if (/credit balance/i.test(err.message)) {
-    return "Your Anthropic account is out of credit. Add credit at console.anthropic.com → Plans & Billing, then try again.";
-  }
-  if (err instanceof Anthropic.AuthenticationError || /authentication method/i.test(err.message)) {
-    return "No working Anthropic key. Open Settings and connect one.";
-  }
-  if (err instanceof Anthropic.RateLimitError) return "Anthropic is rate limiting requests. Wait a moment and try again.";
-  if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Anthropic. Check your internet connection.";
-  return "The mentor couldn't reply (" + (err.status ?? "error") + "). Try again.";
+// Makes sure the STOIC agent exists on the connected account, creating it if needed.
+async function ensureAgent() {
+  if (eleven.agentId) return eleven.agentId;
+  eleven.agentId = await syncAgent(getEleven(), { voiceId: eleven.voiceId });
+  await saveEnv({ ELEVENLABS_AGENT_ID: eleven.agentId });
+  console.log(`Created STOIC agent ${eleven.agentId}`);
+  return eleven.agentId;
 }
 
-// Streams the mentor's reply back as plain text chunks so the browser can
-// start speaking the first sentence before the rest is written.
-async function handleChat(req, res) {
-  const { messages } = await readJson(req);
-  if (!Array.isArray(messages) || messages.length === 0) {
-    res.writeHead(400).end("messages required");
-    return;
-  }
-
-  res.writeHead(200, {
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-cache",
-    "Transfer-Encoding": "chunked",
-  });
-
-  let wroteText = false;
+// A short-lived token that lets the browser start one conversation with the
+// agent, without ever seeing the API key.
+async function handleAgentToken(res) {
+  if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
   try {
-    const stream = client.beta.messages.stream({
-      model: MODEL,
-      max_tokens: 2000,
-      system: SYSTEM_PROMPT,
-      // Low effort keeps voice replies fast; this is conversation, not hard reasoning.
-      output_config: { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages: messages.slice(-30),
-    });
-
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        res.write(event.delta.text);
-        wroteText = true;
-      }
+    let agentId = await ensureAgent();
+    let token;
+    try {
+      ({ token } = await getEleven().conversationalAi.conversations.getWebrtcToken({ agentId }));
+    } catch (err) {
+      // The saved agent may belong to a different account than the connected key.
+      if (!(err instanceof ElevenLabsError && err.statusCode === 404)) throw err;
+      eleven.agentId = "";
+      agentId = await ensureAgent();
+      ({ token } = await getEleven().conversationalAi.conversations.getWebrtcToken({ agentId }));
     }
-
-    const final = await stream.finalMessage();
-    if (final.stop_reason === "refusal") {
-      res.write("Let's take that in a different direction... What is weighing on you most right now?");
-    }
+    sendJson(res, 200, { token });
   } catch (err) {
-    console.error("Claude error:", err.status ?? "", err.message);
-    if (wroteText) {
-      res.write("... I lost my train of thought. Say that again.");
-    } else {
-      // A leading NUL tells the browser this is an error to show, not words to speak.
-      res.write("\u0000" + describeClaudeError(err));
-    }
+    console.error("Agent token error:", err.statusCode ?? "", err.message);
+    sendJson(res, 502, { error: describeElevenError(err) });
   }
-  res.end();
-}
-
-async function handleTts(req, res) {
-  if (!eleven.key) {
-    res.writeHead(501).end("ElevenLabs not configured");
-    return;
-  }
-  const { text } = await readJson(req);
-  if (!text || typeof text !== "string") {
-    res.writeHead(400).end("text required");
-    return;
-  }
-
-  let audio;
-  try {
-    audio = await getEleven().textToSpeech.convert(eleven.voiceId, {
-      text,
-      modelId: eleven.model,
-      outputFormat: "mp3_44100_128",
-      voiceSettings: {
-        stability: 0.6, // steady, grounded delivery
-        similarityBoost: 0.85,
-        style: 0.25,
-        useSpeakerBoost: true,
-        speed: 0.88, // slow and deliberate
-      },
-    });
-  } catch (err) {
-    console.error("ElevenLabs error:", err.statusCode ?? "", err.message);
-    res.writeHead(502).end("TTS failed");
-    return;
-  }
-
-  res.writeHead(200, { "Content-Type": "audio/mpeg" });
-  Readable.fromWeb(audio).pipe(res);
 }
 
 // Connect, change voice, or disconnect ElevenLabs from the website.
 async function handleSettings(req, res) {
   const body = await readJson(req);
-
-  if (body.disconnectAnthropic) {
-    anthropicKey = "";
-    client = new Anthropic();
-    await saveEnv({ ANTHROPIC_API_KEY: "" });
-    return sendJson(res, 200, publicConfig());
-  }
-
-  if (typeof body.anthropicKey === "string") {
-    const key = body.anthropicKey.trim();
-    if (!/^[\w-]{20,300}$/.test(key)) return sendJson(res, 400, { error: "That doesn't look like an Anthropic API key." });
-    try {
-      await checkAnthropicKey(key);
-    } catch (err) {
-      return sendJson(res, 400, { error: err.message });
-    }
-    anthropicKey = key;
-    client = new Anthropic({ apiKey: key });
-    await saveEnv({ ANTHROPIC_API_KEY: key });
-    return sendJson(res, 200, publicConfig());
-  }
 
   if (body.disconnect) {
     eleven.key = "";
@@ -277,6 +167,17 @@ async function handleSettings(req, res) {
   if (typeof body.voiceId === "string") {
     if (!/^[A-Za-z0-9]{10,40}$/.test(body.voiceId)) return sendJson(res, 400, { error: "Invalid voice ID." });
     const name = String(body.voiceName || "").replace(/[\r\n]/g, "").slice(0, 60);
+    // The agent speaks, so the new voice has to be set on the agent itself.
+    if (eleven.agentId) {
+      try {
+        await getEleven().conversationalAi.agents.update(eleven.agentId, {
+          conversationConfig: { tts: { voiceId: body.voiceId } },
+        });
+      } catch (err) {
+        console.error("Agent voice update error:", err.statusCode ?? "", err.message, JSON.stringify(err.body ?? "").slice(0, 300));
+        return sendJson(res, 502, { error: describeElevenError(err) });
+      }
+    }
     eleven.voiceId = body.voiceId;
     eleven.voiceName = name || "Custom voice";
     await saveEnv({ ELEVENLABS_VOICE_ID: eleven.voiceId, ELEVENLABS_VOICE_NAME: eleven.voiceName });
@@ -284,19 +185,6 @@ async function handleSettings(req, res) {
   }
 
   sendJson(res, 400, { error: "Nothing to update." });
-}
-
-// Single-use token so the browser can stream the mic straight to ElevenLabs
-// Scribe without ever seeing the API key. Each token works for one connection.
-async function handleScribeToken(res) {
-  if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
-  try {
-    const { token } = await getEleven().tokens.singleUse.create("realtime_scribe");
-    sendJson(res, 200, { token });
-  } catch (err) {
-    console.error("Scribe token error:", err.statusCode ?? "", err.message);
-    sendJson(res, 502, { error: "Couldn't start ElevenLabs transcription." });
-  }
 }
 
 async function handleVoices(res) {
@@ -326,16 +214,14 @@ async function serveStatic(req, res) {
 http
   .createServer(async (req, res) => {
     try {
-      if (req.method === "POST" && req.url === "/api/chat") return await handleChat(req, res);
-      if (req.method === "POST" && req.url === "/api/tts") return await handleTts(req, res);
       if (req.method === "POST" && req.url === "/api/settings") return await handleSettings(req, res);
+      if (req.method === "GET" && req.url === "/api/agent-token") return await handleAgentToken(res);
       if (req.method === "GET" && req.url === "/api/voices") return await handleVoices(res);
-      if (req.method === "GET" && req.url === "/api/scribe-token") return await handleScribeToken(res);
+      if (req.method === "GET" && req.url === "/api/config") return sendJson(res, 200, publicConfig());
       if (req.method === "GET" && req.url === "/vendor/elevenlabs-client.js") {
         res.writeHead(200, { "Content-Type": "text/javascript" });
         return res.end(await readFile(CLIENT_BUNDLE));
       }
-      if (req.method === "GET" && req.url === "/api/config") return sendJson(res, 200, publicConfig());
       if (req.method === "GET") return await serveStatic(req, res);
       res.writeHead(405).end();
     } catch (err) {
@@ -346,6 +232,6 @@ http
   })
   // Only reachable from this computer, since the settings endpoint holds your API key.
   .listen(PORT, "127.0.0.1", () => {
-    console.log(`Mentor running at http://localhost:${PORT}`);
-    console.log(`Voice: ${eleven.key ? `ElevenLabs (${eleven.voiceName})` : "browser fallback - connect ElevenLabs in the app"}`);
+    console.log(`STOIC running at http://localhost:${PORT}`);
+    console.log(eleven.key ? `Agent voice: ${eleven.voiceName}` : "Connect ElevenLabs in the app's settings to start.");
   });

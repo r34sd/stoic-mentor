@@ -90,30 +90,9 @@
       <div class="modal-head">
         <div>
           <h2 id="settingsTitle">Settings</h2>
-          <p class="hint">Connect the mentor's mind and voice.</p>
+          <p class="hint">STOIC runs on ElevenLabs: it listens, thinks and speaks there.</p>
         </div>
         <button class="close" id="closeSettings" aria-label="Close settings">&times;</button>
-      </div>
-
-      <h3 class="section-title"><span>Mind</span> Anthropic</h3>
-
-      <form class="connect" id="anthropicForm">
-        <label for="anthropicInput">Anthropic API key</label>
-        <div class="key-row">
-          <input id="anthropicInput" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
-          <button type="submit" class="btn-primary" id="anthropicBtn">Connect</button>
-        </div>
-        <p class="hint">
-          Create one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API Keys</a>.
-          It lets the mentor think and reply. Saved only on this computer, in your <code>.env.local</code> file.
-        </p>
-        <p class="error" id="anthropicError" hidden></p>
-      </form>
-
-      <div class="account" id="anthropicConnected" hidden>
-        <span class="dot live"></span>
-        <span>Connected · key ending <b id="anthropicHint">····</b></span>
-        <button class="link" id="anthropicDisconnect">Disconnect</button>
       </div>
 
       <h3 class="section-title"><span>Voice</span> ElevenLabs</h3>
@@ -127,7 +106,7 @@
         </div>
         <p class="hint">
           Find it at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a>.
-          Give it <b>Text to Speech</b> and <b>Voices (read)</b> access. It's saved only on this computer, in your <code>.env.local</code> file.
+          Give it access to <b>ElevenLabs Agents</b>, <b>Text to Speech</b> and <b>Voices</b>. It's saved only on this computer, in your <code>.env.local</code> file.
         </p>
         <p class="error" id="connectError" hidden></p>
       </form>

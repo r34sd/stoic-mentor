@@ -1,6 +1,5 @@
-const GREETING =
-  "Listen. Life won't always go your way. People will judge you. Things will fall apart. But none of that has to define you. I'm STOIC. Tell me... what's weighing on your mind today?";
-
+// STOIC talks through an ElevenLabs Agent: ElevenLabs listens, thinks and
+// speaks. This page starts the conversation, shows captions and animates the orb.
 const $ = (id) => document.getElementById(id);
 const body = document.body;
 const statusEl = $("status");
@@ -8,23 +7,21 @@ const captionEl = $("caption");
 const logEl = $("log");
 const drawer = $("drawer");
 
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-let useEleven = false;
+let conversation = null;
 let active = false; // session running
 let muted = false;
-let state = "idle"; // idle | listening | thinking | speaking
-let history = [];
-let recognition = null;
-let audioCtx = null;
-let analyser = null;
-let currentAudio = null;
-let speakToken = 0; // bumps on interrupt so stale playback stops
+let state = "idle"; // idle | connecting | listening | thinking | speaking
 let timerId = null;
 
 // ---------- state + captions ----------
 
-const LABELS = { idle: "Ready when you are", listening: "Listening", thinking: "Reflecting", speaking: "Speaking" };
+const LABELS = {
+  idle: "Ready when you are",
+  connecting: "Connecting",
+  listening: "Listening",
+  thinking: "Reflecting",
+  speaking: "Speaking",
+};
 
 function setState(s, label) {
   state = s;
@@ -61,329 +58,86 @@ function startTimer() {
   }, 1000);
 }
 
-// ---------- listening ----------
+// ---------- conversation ----------
 
-function listen() {
-  if (!active) return;
-  if (muted) {
-    setState("idle", "Mic muted");
-    return;
-  }
-  if (useEleven && window.ElevenLabsClient && !scribeFailed) {
-    listenWithScribe();
-    return;
-  }
-  if (!recognition) {
-    setState("idle", "Type your reply");
-    showTextForm();
-    return;
-  }
-  setState("listening");
-  showCaption("", "user");
+async function start(openingText) {
+  if (active) return;
+  if (!config?.elevenlabs) return openSettings();
+
+  active = true;
+  muted = false;
+  $("muteBtn").setAttribute("aria-pressed", "false");
+  body.dataset.session = "on";
+  setState("connecting");
+  showCaption("");
+  startTimer();
+
   try {
-    recognition.start();
-  } catch {
-    // Already started.
-  }
-}
-
-function setupRecognition() {
-  if (!SpeechRecognition) return null;
-  const r = new SpeechRecognition();
-  r.lang = "en-US";
-  r.interimResults = true;
-  r.continuous = false;
-  let finalText = "";
-
-  r.onresult = (e) => {
-    let interim = "";
-    finalText = "";
-    for (const res of e.results) {
-      if (res.isFinal) finalText += res[0].transcript;
-      else interim += res[0].transcript;
-    }
-    showCaption(finalText + interim, "user");
-  };
-  r.onend = () => {
-    const text = finalText.trim();
-    finalText = "";
-    if (!active || state !== "listening") return;
-    if (text) respond(text);
-    else listen(); // silence - keep listening
-  };
-  r.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      recognition = null;
-      setState("idle", "Mic blocked — type instead");
-      showTextForm();
-    }
-  };
-  return r;
-}
-
-// ElevenLabs Scribe: streams the mic to ElevenLabs and shows words live as you
-// speak. A fresh connection is opened for each turn (tokens are single-use),
-// and it closes before the mentor talks so the mic never hears the mentor.
-let scribe = null;
-let scribeFailed = false; // after a hard failure, fall back to the browser's recognition
-
-async function listenWithScribe() {
-  stopScribe();
-  setState("listening", "Connecting mic");
-  showCaption("", "user");
-
-  let token;
-  try {
-    const res = await fetch("/api/scribe-token");
+    const res = await fetch("/api/agent-token");
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    token = data.token;
+
+    conversation = await window.ElevenLabsClient.Conversation.startSession({
+      conversationToken: data.token,
+      connectionType: "webrtc",
+      onModeChange: ({ mode }) => {
+        if (!active) return;
+        if (mode === "speaking") setState("speaking");
+        else setState(muted ? "idle" : "listening", muted ? "Mic muted" : undefined);
+      },
+      onMessage: ({ message, role, source }) => {
+        const fromUser = (role ?? source) === "user";
+        // Replies carry voice cues like "[calm]" that shape the voice; keep them off screen.
+        message = window.ElevenLabsClient.stripAudioTags(message || "").trim();
+        if (!message) return;
+        addLog(fromUser ? "user" : "mentor", message);
+        showCaption(message, fromUser ? "user" : "mentor");
+        // Between your words and STOIC's voice the agent is thinking.
+        if (fromUser && state !== "speaking") setState("thinking");
+      },
+      onDisconnect: () => {
+        if (active) end("Conversation ended");
+      },
+      onError: (message) => {
+        console.error("Agent error:", message);
+        showError(String(message || "Something went wrong with the conversation."));
+      },
+    });
+
+    if (openingText) {
+      addLog("user", openingText);
+      conversation.sendUserMessage(openingText);
+    }
   } catch (err) {
-    return scribeUnavailable(err.message);
-  }
-  if (!active || state !== "listening" || muted) return;
-
-  const { Scribe, RealtimeEvents } = window.ElevenLabsClient;
-  const conn = Scribe.connect({
-    token,
-    modelId: "scribe_v3_live",
-    // Commit when the model predicts you've finished your thought, not at the first pause.
-    commitStrategy: "turn_prediction",
-    noVerbatim: true,
-    microphone: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
-  scribe = conn;
-
-  conn.on(RealtimeEvents.SESSION_STARTED, () => {
-    if (scribe === conn) setState("listening");
-  });
-  conn.on(RealtimeEvents.PARTIAL_TRANSCRIPT, (data) => {
-    if (scribe === conn && data.text) showCaption(data.text, "user");
-  });
-  conn.on(RealtimeEvents.COMMITTED_TRANSCRIPT, (data) => {
-    const text = (data.text || "").trim();
-    if (scribe !== conn || !text) return;
-    stopScribe();
-    respond(text);
-  });
-  const fail = (err) => {
-    if (scribe !== conn) return;
-    stopScribe();
-    const msg = String(err?.message || err?.error || err || "");
-    if (/permission|notallowed|denied/i.test(msg)) {
-      setState("idle", "Mic blocked");
-      showError("Microphone access is blocked. Allow it from the icon in the address bar, or type instead.");
-      showTextForm();
-      return;
-    }
-    scribeUnavailable(msg);
-  };
-  for (const ev of [
-    RealtimeEvents.ERROR,
-    RealtimeEvents.AUTH_ERROR,
-    RealtimeEvents.QUOTA_EXCEEDED,
-    RealtimeEvents.TRANSCRIBER_ERROR,
-    RealtimeEvents.INPUT_ERROR,
-    RealtimeEvents.UNACCEPTED_TERMS,
-    RealtimeEvents.RATE_LIMITED,
-  ]) {
-    conn.on(ev, fail);
-  }
-  conn.on(RealtimeEvents.CLOSE, () => {
-    // The server closed an idle turn: open a new one and keep listening.
-    if (scribe !== conn) return;
-    scribe = null;
-    if (active && state === "listening") listen();
-  });
-}
-
-function scribeUnavailable(reason) {
-  console.warn("ElevenLabs transcription unavailable:", reason);
-  scribeFailed = true;
-  if (recognition) {
-    listen();
-  } else {
-    setState("idle", "Type your reply");
-    showTextForm();
+    const msg = String(err?.message || err || "");
+    active = false;
+    conversation = null;
+    clearInterval(timerId);
+    body.dataset.session = "off";
+    setState("idle", "Couldn't start");
+    showError(
+      /permission|notallowed|denied/i.test(msg)
+        ? "Microphone access is blocked. Allow it from the icon in the address bar, then try again."
+        : msg || "Couldn't connect to STOIC.",
+    );
   }
 }
 
-function stopScribe() {
-  const conn = scribe;
-  scribe = null;
+async function end(label = "Session ended") {
+  active = false;
+  const c = conversation;
+  conversation = null;
   try {
-    conn?.close();
+    await c?.endSession();
   } catch {}
-}
-
-function stopListening() {
-  stopScribe();
-  try {
-    recognition?.abort();
-  } catch {}
-}
-
-// ---------- talking to the mentor ----------
-
-async function respond(userText) {
-  addLog("user", userText);
-  history.push({ role: "user", content: userText });
-  setState("thinking");
-
-  const token = ++speakToken;
-  const speaker = createSpeaker(token);
-  let full = "";
-
-  try {
-    const res = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history }),
-    });
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-      full += chunk;
-      if (!full.startsWith("\u0000")) speaker.push(chunk);
-    }
-  } catch {
-    full = "\u0000Lost the connection to the app. Is it still running?";
-  }
-
-  // The server marks problems (no credit, bad key...) with a leading NUL.
-  if (full.startsWith("\u0000")) {
-    history.pop(); // let the same message be sent again after fixing it
-    addLog("mentor", "⚠ " + full.slice(1));
-    setState("idle", "Couldn't reply");
-    showError(full.slice(1));
-    return;
-  }
-
-  history.push({ role: "assistant", content: full.trim() });
-  addLog("mentor", full.trim());
-  await speaker.finish();
-
-  if (token === speakToken && active) listen();
-}
-
-// Splits streamed text into sentence-sized pieces, starts synthesizing each
-// as soon as it is complete, and plays them back in order.
-function createSpeaker(token) {
-  let buffer = "";
-  let spoken = "";
-  let chain = Promise.resolve();
-
-  function enqueue(text) {
-    text = text.trim();
-    if (!text) return;
-    const prepared = prepare(text);
-    chain = chain.then(async () => {
-      if (token !== speakToken) return;
-      const play = await prepared;
-      if (token !== speakToken) return;
-      setState("speaking");
-      spoken += (spoken ? " " : "") + text;
-      showCaption(spoken);
-      await play();
-    });
-  }
-
-  return {
-    push(chunk) {
-      buffer += chunk;
-      // Cut after sentence endings, but keep pieces long enough to sound natural.
-      const re = /[.!?…]+["')\]]?\s+/g;
-      let m;
-      let cut = -1;
-      while ((m = re.exec(buffer))) {
-        if (m.index + m[0].length >= 60) {
-          cut = m.index + m[0].length;
-          break;
-        }
-      }
-      if (cut > 0) {
-        enqueue(buffer.slice(0, cut));
-        buffer = buffer.slice(cut);
-      }
-    },
-    async finish() {
-      enqueue(buffer);
-      buffer = "";
-      await chain;
-    },
-  };
-}
-
-// Returns a promise for a function that plays the text and resolves when done.
-async function prepare(text) {
-  if (useEleven) {
-    try {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok) throw new Error("tts " + res.status);
-      const url = URL.createObjectURL(await res.blob());
-      return () => playAudio(url);
-    } catch (err) {
-      console.warn("ElevenLabs failed, using browser voice", err);
-    }
-  }
-  return () => browserSpeak(text);
-}
-
-function playAudio(url) {
-  return new Promise((resolve) => {
-    const audio = new Audio(url);
-    currentAudio = audio;
-    if (audioCtx) {
-      const src = audioCtx.createMediaElementSource(audio);
-      src.connect(analyser);
-    }
-    const done = () => {
-      URL.revokeObjectURL(url);
-      if (currentAudio === audio) currentAudio = null;
-      resolve();
-    };
-    audio.onended = done;
-    audio.onerror = done;
-    audio.onpause = done;
-    audio.play().catch(done);
-  });
-}
-
-let fakeLevel = 0;
-function pickBrowserVoice() {
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-  const prefer = ["Aria", "Jenny", "Sonia", "Libby", "Zira", "Samantha", "Female"];
-  for (const name of prefer) {
-    const v = voices.find((x) => x.name.includes(name));
-    if (v) return v;
-  }
-  return voices[0];
-}
-
-function browserSpeak(text) {
-  return new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, ", "));
-    u.voice = pickBrowserVoice();
-    u.rate = 0.82;
-    u.pitch = 0.9;
-    u.onboundary = () => (fakeLevel = 0.9);
-    u.onend = resolve;
-    u.onerror = resolve;
-    speechSynthesis.speak(u);
-  });
-}
-
-function interrupt() {
-  speakToken++;
-  if (currentAudio) currentAudio.pause();
-  speechSynthesis.cancel();
+  clearInterval(timerId);
+  body.dataset.session = "off";
+  setState("idle", label);
+  captionEl.className = "caption";
+  captionEl.innerHTML = "Stay grounded. Stay disciplined.<br /><em>Keep growing.</em>";
+  $("textForm").classList.remove("show");
+  $("keyboardBtn").setAttribute("aria-pressed", "false");
+  $("start").lastChild.textContent = " Talk again";
 }
 
 // ---------- orb ----------
@@ -391,7 +145,6 @@ function interrupt() {
 
 const canvas = $("orb");
 const ctx = canvas.getContext("2d");
-const levels = new Uint8Array(256);
 const BLOBS = [
   { color: [240, 178, 122], speed: 0.7, orbit: 0.32, size: 0.75, phase: 0 },
   { color: [224, 114, 143], speed: -0.5, orbit: 0.38, size: 0.7, phase: 2.1 },
@@ -403,19 +156,12 @@ let t = 0;
 
 function draw() {
   let target = 0;
-  if (state === "speaking") {
-    if (analyser && currentAudio) {
-      analyser.getByteFrequencyData(levels);
-      let sum = 0;
-      for (let i = 0; i < 64; i++) sum += levels[i];
-      target = Math.min(1, sum / 64 / 140);
-    } else {
-      fakeLevel *= 0.93;
-      target = fakeLevel * 0.7 + 0.15 * (1 + Math.sin(t * 9)) / 2;
-    }
-  } else if (state === "listening") {
-    target = 0.1 + 0.05 * Math.sin(t * 4);
-  } else if (state === "thinking") {
+  if (state === "speaking" && conversation) {
+    target = Math.min(1, conversation.getOutputVolume() * 2.2);
+  } else if (state === "listening" && conversation) {
+    // Swell gently with your own voice while STOIC listens.
+    target = 0.1 + Math.min(0.5, conversation.getInputVolume() * 1.5) + 0.04 * Math.sin(t * 4);
+  } else if (state === "thinking" || state === "connecting") {
     target = 0.06 + 0.06 * Math.sin(t * 8);
   }
   level += (target - level) * 0.14;
@@ -492,78 +238,19 @@ function showTextForm() {
   $("keyboardBtn").setAttribute("aria-pressed", "true");
 }
 
-async function start(openingText) {
-  if (active) return;
-  // The mentor can't reply without an Anthropic key, so ask for one first.
-  if (config && !config.anthropic) return openSettings();
-  active = true;
-  muted = false;
-  $("muteBtn").setAttribute("aria-pressed", "false");
-  body.dataset.session = "on";
-  startTimer();
-
-  if (!audioCtx) {
-    audioCtx = new AudioContext();
-    analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.connect(audioCtx.destination);
-  }
-
-  recognition = setupRecognition();
-  scribeFailed = false;
-  if (!recognition && !useEleven) showTextForm();
-
-  // Starting from a suggestion goes straight to the mentor's answer.
-  if (openingText) {
-    history = [];
-    respond(openingText);
-    return;
-  }
-
-  history = [
-    { role: "user", content: "(I just opened the session.)" },
-    { role: "assistant", content: GREETING },
-  ];
-  addLog("mentor", GREETING);
-
-  const token = ++speakToken;
-  const speaker = createSpeaker(token);
-  setState("thinking");
-  speaker.push(GREETING);
-  await speaker.finish();
-  if (token === speakToken) listen();
-}
-
-function end() {
-  active = false;
-  interrupt();
-  stopListening();
-  clearInterval(timerId);
-  body.dataset.session = "off";
-  setState("idle", "Session ended");
-  captionEl.className = "caption";
-  captionEl.innerHTML = "Stay grounded. Stay disciplined.<br /><em>Keep growing.</em>";
-  $("textForm").classList.remove("show");
-  $("keyboardBtn").setAttribute("aria-pressed", "false");
-  $("start").lastChild.textContent = " Talk again";
-}
-
 $("start").onclick = () => start();
-$("end").onclick = end;
+$("end").onclick = () => end();
 
 document.querySelectorAll(".suggest").forEach((btn) => {
   btn.onclick = () => start(btn.dataset.text);
 });
 
 $("muteBtn").onclick = () => {
+  if (!conversation) return;
   muted = !muted;
+  conversation.setMicMuted(muted);
   $("muteBtn").setAttribute("aria-pressed", String(muted));
-  if (muted) {
-    stopListening();
-    if (state === "listening") setState("idle", "Mic muted");
-  } else if (state !== "speaking" && state !== "thinking") {
-    listen();
-  }
+  if (state !== "speaking") setState(muted ? "idle" : "listening", muted ? "Mic muted" : undefined);
 };
 
 $("keyboardBtn").onclick = () => {
@@ -576,26 +263,20 @@ $("keyboardBtn").onclick = () => {
 $("toggleLog").onclick = () => drawer.classList.toggle("open");
 $("closeLog").onclick = () => drawer.classList.remove("open");
 
-// Tap the orb: start, interrupt the mentor, or start talking.
+// Tap the orb to start. During a conversation, just speak to interrupt STOIC.
 canvas.onclick = () => {
-  if (!active) return start();
-  if (state === "speaking" || state === "thinking") {
-    interrupt();
-    listen();
-  } else if (state === "idle") {
-    listen();
-  }
+  if (!active) start();
 };
 
 $("textForm").onsubmit = (e) => {
   e.preventDefault();
   const text = $("textInput").value.trim();
-  if (!text || !active) return;
+  if (!text || !conversation) return;
   $("textInput").value = "";
-  interrupt();
-  stopListening();
+  addLog("user", text);
   showCaption(text, "user");
-  respond(text);
+  setState("thinking");
+  conversation.sendUserMessage(text);
 };
 
 document.addEventListener("keydown", (e) => {
@@ -621,17 +302,13 @@ let previewAudio = null;
 
 function applyConfig(cfg) {
   config = cfg;
-  useEleven = cfg.elevenlabs;
+  const connected = Boolean(cfg.elevenlabs);
   const chip = $("voiceChip");
-  chip.classList.toggle("live", useEleven);
-  chip.classList.toggle("needs", !useEleven);
-  $("voiceName").textContent = useEleven ? `${cfg.voiceName} · ElevenLabs` : "Connect ElevenLabs";
-  $("anthropicForm").hidden = Boolean(cfg.anthropic);
-  $("anthropicConnected").hidden = !cfg.anthropic;
-  $("anthropicHint").textContent = cfg.anthropicHint ? `…${cfg.anthropicHint}` : "····";
-  $("settingsBtn").classList.toggle("needs", !cfg.anthropic);
-  $("connectForm").hidden = useEleven;
-  $("connectedView").hidden = !useEleven;
+  chip.classList.toggle("live", connected);
+  chip.classList.toggle("needs", !connected);
+  $("voiceName").textContent = connected ? `${cfg.voiceName} · ElevenLabs` : "Connect ElevenLabs";
+  $("connectForm").hidden = connected;
+  $("connectedView").hidden = !connected;
   $("keyHint").textContent = cfg.keyHint ? `…${cfg.keyHint}` : "····";
 }
 
@@ -656,32 +333,8 @@ async function postSettings(payload) {
 
 function openSettings() {
   modal.hidden = false;
-  if (useEleven) loadVoices();
-  const firstEmpty = !config?.anthropic ? "anthropicInput" : !useEleven ? "keyInput" : null;
-  if (firstEmpty) setTimeout(() => $(firstEmpty).focus(), 50);
-}
-
-// Shared submit handling for the two "paste a key" forms.
-async function submitKey({ input, button, error, field, onDone }) {
-  const key = $(input).value.trim();
-  if (!key) return;
-  const btn = $(button);
-  const errEl = $(error);
-  btn.disabled = true;
-  btn.textContent = "Checking...";
-  errEl.hidden = true;
-  try {
-    const data = await postSettings({ [field]: key });
-    $(input).value = "";
-    applyConfig(data);
-    onDone?.(data);
-  } catch (err) {
-    errEl.textContent = err.message;
-    errEl.hidden = false;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Connect";
-  }
+  if (config?.elevenlabs) loadVoices();
+  else setTimeout(() => $("keyInput").focus(), 50);
 }
 
 function closeSettings() {
@@ -758,28 +411,28 @@ modal.onclick = (e) => {
   if (e.target === modal) closeSettings();
 };
 
-$("anthropicForm").onsubmit = (e) => {
+$("connectForm").onsubmit = async (e) => {
   e.preventDefault();
-  submitKey({ input: "anthropicInput", button: "anthropicBtn", error: "anthropicError", field: "anthropicKey" });
-};
-
-$("anthropicDisconnect").onclick = async () => {
-  if (!confirm("Disconnect Anthropic? The key will be removed from this computer.")) return;
-  applyConfig(await postSettings({ disconnectAnthropic: true }));
-};
-
-$("connectForm").onsubmit = (e) => {
-  e.preventDefault();
-  submitKey({
-    input: "keyInput",
-    button: "connectBtn",
-    error: "connectError",
-    field: "elevenlabsKey",
-    onDone: (data) => {
-      voices = data.voices || [];
-      renderVoices();
-    },
-  });
+  const key = $("keyInput").value.trim();
+  if (!key) return;
+  const btn = $("connectBtn");
+  const errEl = $("connectError");
+  btn.disabled = true;
+  btn.textContent = "Checking...";
+  errEl.hidden = true;
+  try {
+    const data = await postSettings({ elevenlabsKey: key });
+    $("keyInput").value = "";
+    voices = data.voices || [];
+    applyConfig(data);
+    renderVoices();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Connect";
+  }
 };
 
 $("disconnectBtn").onclick = async () => {
@@ -798,4 +451,3 @@ document.querySelectorAll(".seg button").forEach((b) => {
 });
 
 loadConfig();
-speechSynthesis.getVoices();
