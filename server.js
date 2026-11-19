@@ -53,6 +53,8 @@ async function checkAnthropicKey(key) {
   }
 }
 const PUBLIC_DIR = join(import.meta.dirname, "public");
+// Browser build of @elevenlabs/client (exposes window.ElevenLabsClient), used for live transcription.
+const CLIENT_BUNDLE = join(import.meta.dirname, "node_modules/@elevenlabs/client/dist/lib.iife.js");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 
 function readJson(req) {
@@ -129,6 +131,18 @@ async function fetchVoices(key) {
   }));
 }
 
+function describeClaudeError(err) {
+  if (/credit balance/i.test(err.message)) {
+    return "Your Anthropic account is out of credit. Add credit at console.anthropic.com → Plans & Billing, then try again.";
+  }
+  if (err instanceof Anthropic.AuthenticationError || /authentication method/i.test(err.message)) {
+    return "No working Anthropic key. Open Settings and connect one.";
+  }
+  if (err instanceof Anthropic.RateLimitError) return "Anthropic is rate limiting requests. Wait a moment and try again.";
+  if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Anthropic. Check your internet connection.";
+  return "The mentor couldn't reply (" + (err.status ?? "error") + "). Try again.";
+}
+
 // Streams the mentor's reply back as plain text chunks so the browser can
 // start speaking the first sentence before the rest is written.
 async function handleChat(req, res) {
@@ -144,6 +158,7 @@ async function handleChat(req, res) {
     "Transfer-Encoding": "chunked",
   });
 
+  let wroteText = false;
   try {
     const stream = client.beta.messages.stream({
       model: MODEL,
@@ -159,6 +174,7 @@ async function handleChat(req, res) {
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         res.write(event.delta.text);
+        wroteText = true;
       }
     }
 
@@ -168,7 +184,12 @@ async function handleChat(req, res) {
     }
   } catch (err) {
     console.error("Claude error:", err.status ?? "", err.message);
-    res.write("I lost my train of thought for a moment... Say that again.");
+    if (wroteText) {
+      res.write("... I lost my train of thought. Say that again.");
+    } else {
+      // A leading NUL tells the browser this is an error to show, not words to speak.
+      res.write("\u0000" + describeClaudeError(err));
+    }
   }
   res.end();
 }
@@ -265,6 +286,19 @@ async function handleSettings(req, res) {
   sendJson(res, 400, { error: "Nothing to update." });
 }
 
+// Single-use token so the browser can stream the mic straight to ElevenLabs
+// Scribe without ever seeing the API key. Each token works for one connection.
+async function handleScribeToken(res) {
+  if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
+  try {
+    const { token } = await getEleven().tokens.singleUse.create("realtime_scribe");
+    sendJson(res, 200, { token });
+  } catch (err) {
+    console.error("Scribe token error:", err.statusCode ?? "", err.message);
+    sendJson(res, 502, { error: "Couldn't start ElevenLabs transcription." });
+  }
+}
+
 async function handleVoices(res) {
   if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
   try {
@@ -296,6 +330,11 @@ http
       if (req.method === "POST" && req.url === "/api/tts") return await handleTts(req, res);
       if (req.method === "POST" && req.url === "/api/settings") return await handleSettings(req, res);
       if (req.method === "GET" && req.url === "/api/voices") return await handleVoices(res);
+      if (req.method === "GET" && req.url === "/api/scribe-token") return await handleScribeToken(res);
+      if (req.method === "GET" && req.url === "/vendor/elevenlabs-client.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript" });
+        return res.end(await readFile(CLIENT_BUNDLE));
+      }
       if (req.method === "GET" && req.url === "/api/config") return sendJson(res, 200, publicConfig());
       if (req.method === "GET") return await serveStatic(req, res);
       res.writeHead(405).end();

@@ -13,6 +13,7 @@
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
+    "@elevenlabs/client": "^1.37.1",
     "@elevenlabs/elevenlabs-js": "^2.79.0"
   }
 }

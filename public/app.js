@@ -1,5 +1,5 @@
 const GREETING =
-  "When life hits you hard... stay grounded. I'm here. Tell me... what's weighing on you today?";
+  "Listen. Life won't always go your way. People will judge you. Things will fall apart. But none of that has to define you. I'm STOIC. Tell me... what's weighing on your mind today?";
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -37,6 +37,11 @@ function showCaption(text, who = "mentor") {
   captionEl.textContent = text;
 }
 
+function showError(text) {
+  captionEl.className = "caption error";
+  captionEl.textContent = text;
+}
+
 function addLog(who, text) {
   logEl.querySelector(".empty")?.remove();
   const b = document.createElement("div");
@@ -62,6 +67,10 @@ function listen() {
   if (!active) return;
   if (muted) {
     setState("idle", "Mic muted");
+    return;
+  }
+  if (useEleven && window.ElevenLabsClient && !scribeFailed) {
+    listenWithScribe();
     return;
   }
   if (!recognition) {
@@ -112,7 +121,103 @@ function setupRecognition() {
   return r;
 }
 
+// ElevenLabs Scribe: streams the mic to ElevenLabs and shows words live as you
+// speak. A fresh connection is opened for each turn (tokens are single-use),
+// and it closes before the mentor talks so the mic never hears the mentor.
+let scribe = null;
+let scribeFailed = false; // after a hard failure, fall back to the browser's recognition
+
+async function listenWithScribe() {
+  stopScribe();
+  setState("listening", "Connecting mic");
+  showCaption("", "user");
+
+  let token;
+  try {
+    const res = await fetch("/api/scribe-token");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    token = data.token;
+  } catch (err) {
+    return scribeUnavailable(err.message);
+  }
+  if (!active || state !== "listening" || muted) return;
+
+  const { Scribe, RealtimeEvents } = window.ElevenLabsClient;
+  const conn = Scribe.connect({
+    token,
+    modelId: "scribe_v3_live",
+    // Commit when the model predicts you've finished your thought, not at the first pause.
+    commitStrategy: "turn_prediction",
+    noVerbatim: true,
+    microphone: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  scribe = conn;
+
+  conn.on(RealtimeEvents.SESSION_STARTED, () => {
+    if (scribe === conn) setState("listening");
+  });
+  conn.on(RealtimeEvents.PARTIAL_TRANSCRIPT, (data) => {
+    if (scribe === conn && data.text) showCaption(data.text, "user");
+  });
+  conn.on(RealtimeEvents.COMMITTED_TRANSCRIPT, (data) => {
+    const text = (data.text || "").trim();
+    if (scribe !== conn || !text) return;
+    stopScribe();
+    respond(text);
+  });
+  const fail = (err) => {
+    if (scribe !== conn) return;
+    stopScribe();
+    const msg = String(err?.message || err?.error || err || "");
+    if (/permission|notallowed|denied/i.test(msg)) {
+      setState("idle", "Mic blocked");
+      showError("Microphone access is blocked. Allow it from the icon in the address bar, or type instead.");
+      showTextForm();
+      return;
+    }
+    scribeUnavailable(msg);
+  };
+  for (const ev of [
+    RealtimeEvents.ERROR,
+    RealtimeEvents.AUTH_ERROR,
+    RealtimeEvents.QUOTA_EXCEEDED,
+    RealtimeEvents.TRANSCRIBER_ERROR,
+    RealtimeEvents.INPUT_ERROR,
+    RealtimeEvents.UNACCEPTED_TERMS,
+    RealtimeEvents.RATE_LIMITED,
+  ]) {
+    conn.on(ev, fail);
+  }
+  conn.on(RealtimeEvents.CLOSE, () => {
+    // The server closed an idle turn: open a new one and keep listening.
+    if (scribe !== conn) return;
+    scribe = null;
+    if (active && state === "listening") listen();
+  });
+}
+
+function scribeUnavailable(reason) {
+  console.warn("ElevenLabs transcription unavailable:", reason);
+  scribeFailed = true;
+  if (recognition) {
+    listen();
+  } else {
+    setState("idle", "Type your reply");
+    showTextForm();
+  }
+}
+
+function stopScribe() {
+  const conn = scribe;
+  scribe = null;
+  try {
+    conn?.close();
+  } catch {}
+}
+
 function stopListening() {
+  stopScribe();
   try {
     recognition?.abort();
   } catch {}
@@ -142,11 +247,19 @@ async function respond(userText) {
       if (done) break;
       const chunk = decoder.decode(value, { stream: true });
       full += chunk;
-      speaker.push(chunk);
+      if (!full.startsWith("\u0000")) speaker.push(chunk);
     }
   } catch {
-    full = full || "The connection broke... Say that once more.";
-    speaker.push(full);
+    full = "\u0000Lost the connection to the app. Is it still running?";
+  }
+
+  // The server marks problems (no credit, bad key...) with a leading NUL.
+  if (full.startsWith("\u0000")) {
+    history.pop(); // let the same message be sent again after fixing it
+    addLog("mentor", "⚠ " + full.slice(1));
+    setState("idle", "Couldn't reply");
+    showError(full.slice(1));
+    return;
   }
 
   history.push({ role: "assistant", content: full.trim() });
@@ -397,7 +510,8 @@ async function start(openingText) {
   }
 
   recognition = setupRecognition();
-  if (!recognition) showTextForm();
+  scribeFailed = false;
+  if (!recognition && !useEleven) showTextForm();
 
   // Starting from a suggestion goes straight to the mentor's answer.
   if (openingText) {

@@ -1,7 +1,7 @@
-# The Mentor — stoic voice agent
+# STOIC — stoic voice agent
 
 A live voice conversation with a calm, grounded stoic mentor (female ElevenLabs voice) that helps you grow.
-Claude does the thinking, ElevenLabs does the voice, and your browser handles the mic.
+Claude does the thinking; ElevenLabs does the voice and transcribes what you say live (Scribe).
 
 ## Setup
 

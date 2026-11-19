@@ -363,3 +363,8 @@ button.chip:hover { border-color: rgba(240, 178, 122, 0.45); color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.caption.error {
+  font-family: Inter, sans-serif; font-weight: 400; font-size: clamp(15px, 2vw, 17px);
+  color: #ff9a9c; max-width: 520px;
+}
