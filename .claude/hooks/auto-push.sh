@@ -11,7 +11,7 @@ if [ -n "$(git status --porcelain)" ]; then
     echo '{"systemMessage":"Auto-push skipped: the changes look like they contain an API key."}'
     exit 0
   fi
-  git commit -q -m "Auto-update from Claude Code session" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" || exit 0
+  git commit -q -m "Auto-update from Claude Code session" || exit 0
 fi
 
 # Push only when there are local commits GitHub doesn't have yet.
