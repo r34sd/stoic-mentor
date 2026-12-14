@@ -12,7 +12,7 @@ export function agentConfig({ voiceId }) {
         prompt: {
           prompt: SYSTEM_PROMPT,
           // Claude through ElevenLabs: billed to the ElevenLabs plan, not Anthropic.
-          llm: process.env.ELEVENLABS_AGENT_LLM || "claude-haiku-5-5",
+          llm: process.env.ELEVENLABS_AGENT_LLM || "claude-opus-5-5",
         },
       },
       tts: {

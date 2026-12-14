@@ -2,7 +2,7 @@
 
 A live voice conversation with STOIC, a calm, grounded mentor that helps you grow.
 STOIC runs as an **ElevenLabs Agent**: ElevenLabs listens to you, runs the AI model
-(Claude Haiku 5.5, billed to your ElevenLabs plan — no Anthropic account needed) and
+(Claude Opus 5.5, billed to your ElevenLabs plan — no Anthropic account needed) and
 speaks with the voice you pick. This app is the website around it.
 
 ## Setup
