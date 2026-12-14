@@ -187,6 +187,19 @@ async function handleSettings(req, res) {
   sendJson(res, 400, { error: "Nothing to update." });
 }
 
+// Single-use token so the browser can stream the mic to ElevenLabs Scribe and
+// show your words live as you speak, without ever seeing the API key.
+async function handleScribeToken(res) {
+  if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
+  try {
+    const { token } = await getEleven().tokens.singleUse.create("realtime_scribe");
+    sendJson(res, 200, { token });
+  } catch (err) {
+    console.error("Scribe token error:", err.statusCode ?? "", err.message);
+    sendJson(res, 502, { error: describeElevenError(err) });
+  }
+}
+
 async function handleVoices(res) {
   if (!eleven.key) return sendJson(res, 400, { error: "Connect ElevenLabs first." });
   try {
@@ -217,6 +230,7 @@ http
       if (req.method === "POST" && req.url === "/api/settings") return await handleSettings(req, res);
       if (req.method === "GET" && req.url === "/api/agent-token") return await handleAgentToken(res);
       if (req.method === "GET" && req.url === "/api/voices") return await handleVoices(res);
+      if (req.method === "GET" && req.url === "/api/scribe-token") return await handleScribeToken(res);
       if (req.method === "GET" && req.url === "/api/config") return sendJson(res, 200, publicConfig());
       if (req.method === "GET" && req.url === "/vendor/elevenlabs-client.js") {
         res.writeHead(200, { "Content-Type": "text/javascript" });

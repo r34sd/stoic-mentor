@@ -48,6 +48,107 @@ function addLog(who, text) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
+// ---------- live words ----------
+// The agent only reports your words once you've finished speaking, so a second,
+// listen-only stream to ElevenLabs Scribe writes them out live as you talk.
+// When the agent's own transcript of your turn arrives, it replaces the live text.
+let scribe = null;
+let scribeOff = false; // after a hard failure, stop retrying for this conversation
+let heard = ""; // words Scribe has finalised in the current turn
+let liveBubble = null;
+
+function showLive(text) {
+  text = text.trim();
+  if (!text) return;
+  showCaption(text, "user");
+  logEl.querySelector(".empty")?.remove();
+  if (!liveBubble) {
+    liveBubble = document.createElement("div");
+    liveBubble.className = "bubble user live";
+    logEl.append(liveBubble);
+  }
+  liveBubble.textContent = text;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function clearLive() {
+  liveBubble?.remove();
+  liveBubble = null;
+  heard = "";
+}
+
+async function startScribe() {
+  if (scribe || scribeOff || muted || !active) return;
+  const pending = {};
+  scribe = pending;
+
+  let token;
+  try {
+    const res = await fetch("/api/scribe-token");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    token = data.token;
+  } catch (err) {
+    return scribeFailed(err);
+  }
+  if (scribe !== pending) return; // stopped while waiting
+
+  const { Scribe, RealtimeEvents, CommitStrategy } = window.ElevenLabsClient;
+  const conn = Scribe.connect({
+    token,
+    modelId: "scribe_v3_live",
+    commitStrategy: CommitStrategy.VAD,
+    languageCode: "en",
+    microphone: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  scribe = conn;
+
+  // Only while it's your turn: this keeps STOIC's own voice and late results out.
+  conn.on(RealtimeEvents.PARTIAL_TRANSCRIPT, (d) => {
+    if (scribe === conn && state === "listening") showLive(`${heard} ${d.text || ""}`);
+  });
+  conn.on(RealtimeEvents.COMMITTED_TRANSCRIPT, (d) => {
+    if (scribe !== conn || state !== "listening") return;
+    heard = `${heard} ${d.text || ""}`.trim();
+    showLive(heard);
+  });
+  for (const ev of [
+    RealtimeEvents.ERROR,
+    RealtimeEvents.AUTH_ERROR,
+    RealtimeEvents.QUOTA_EXCEEDED,
+    RealtimeEvents.TRANSCRIBER_ERROR,
+    RealtimeEvents.INPUT_ERROR,
+    RealtimeEvents.UNACCEPTED_TERMS,
+    RealtimeEvents.RATE_LIMITED,
+  ]) {
+    conn.on(ev, (err) => {
+      if (scribe === conn) scribeFailed(err);
+    });
+  }
+  conn.on(RealtimeEvents.CLOSE, () => {
+    // The server closes idle streams: reconnect while the conversation goes on.
+    if (scribe !== conn) return;
+    scribe = null;
+    setTimeout(startScribe, 1000);
+  });
+}
+
+// Live words are a nice-to-have: the conversation carries on without them, and
+// your words still appear once you finish speaking.
+function scribeFailed(err) {
+  console.warn("Live transcription unavailable:", err?.message || err?.error || err);
+  scribeOff = true;
+  stopScribe();
+}
+
+function stopScribe() {
+  const conn = scribe;
+  scribe = null;
+  try {
+    conn?.close?.();
+  } catch {}
+}
+
 function startTimer() {
   const t0 = Date.now();
   const el = $("timer");
@@ -90,6 +191,7 @@ async function start(openingText) {
         // Replies carry voice cues like "[calm]" that shape the voice; keep them off screen.
         message = window.ElevenLabsClient.stripAudioTags(message || "").trim();
         if (!message) return;
+        if (fromUser) clearLive();
         addLog(fromUser ? "user" : "mentor", message);
         showCaption(message, fromUser ? "user" : "mentor");
         // Between your words and STOIC's voice the agent is thinking.
@@ -103,6 +205,10 @@ async function start(openingText) {
         showError(String(message || "Something went wrong with the conversation."));
       },
     });
+
+    scribeOff = false;
+    startScribe();
+    drawer.classList.add("open");
 
     if (openingText) {
       addLog("user", openingText);
@@ -125,6 +231,8 @@ async function start(openingText) {
 
 async function end(label = "Session ended") {
   active = false;
+  stopScribe();
+  clearLive();
   const c = conversation;
   conversation = null;
   try {
@@ -249,6 +357,12 @@ $("muteBtn").onclick = () => {
   if (!conversation) return;
   muted = !muted;
   conversation.setMicMuted(muted);
+  if (muted) {
+    stopScribe();
+    clearLive();
+  } else {
+    startScribe();
+  }
   $("muteBtn").setAttribute("aria-pressed", String(muted));
   if (state !== "speaking") setState(muted ? "idle" : "listening", muted ? "Mic muted" : undefined);
 };
