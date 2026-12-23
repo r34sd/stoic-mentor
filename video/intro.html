@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>STOIC intro</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--fg:#f4efe8;--muted:#8f8a93;--accent:#f0b27a;--accent-2:#e0728f}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:#08080a;color:var(--fg);font-family:Inter,sans-serif;position:relative}
+canvas,.grain{position:absolute;inset:0}
+.grain{opacity:.06;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.t{position:absolute;left:0;width:1920px;text-align:center;font-family:Fraunces,serif;font-weight:300;letter-spacing:-.015em;opacity:0}
+.t i{color:var(--accent)}
+.w{display:inline-block;white-space:pre}
+#a,#b{top:690px;font-size:84px;line-height:1.2}
+#title{top:770px;font-size:150px;line-height:1;font-weight:400}
+#sub{top:940px;font-size:36px;font-family:Inter;font-weight:400;letter-spacing:0;color:#bdb6b4}
+#ui{position:absolute;inset:0;opacity:0}
+.brand{position:absolute;left:72px;top:56px;display:flex;align-items:center;gap:18px;font:400 36px Fraunces,serif}
+.mark{width:40px;height:40px;border-radius:50%;background:conic-gradient(from 200deg,var(--accent),var(--accent-2),#6d4bd1,var(--accent));box-shadow:0 0 30px rgba(240,178,122,.45)}
+#timer{position:absolute;right:72px;top:62px;font-size:28px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pillrow{position:absolute;top:566px;width:1920px;text-align:center}
+.pill{display:inline-flex;align-items:center;gap:16px;padding:14px 26px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-size:22px;font-weight:500;letter-spacing:.14em;text-transform:uppercase}
+#dot{width:13px;height:13px;border-radius:50%}
+#you{top:672px;font-family:Inter;font-weight:400;font-size:44px;letter-spacing:0;color:#cfc9c2}
+#reply{top:646px;font-size:56px;line-height:1.34}
+.ctl{position:absolute;left:50%;top:922px;transform:translateX(-50%);display:flex;align-items:center;gap:20px;padding:16px;border-radius:99px;background:rgba(20,20,24,.7);border:1px solid rgba(255,255,255,.09)}
+.ctl div{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07)}
+.ctl .end{width:98px;height:98px;background:#e5484d}
+.ctl svg{width:36px;height:36px;fill:currentColor}
+.f{left:1010px;width:850px;text-align:left;font-size:92px;line-height:1.1}
+#f1{top:330px}#f2{top:485px}#f3{top:640px}
+#e1{top:560px;font-size:150px;line-height:1;font-weight:400}
+#e2{top:742px;font-size:50px}
+#e3{top:930px;font-family:Inter;font-weight:400;font-size:32px;letter-spacing:0;color:#bdb6b4}
+</style></head><body>
+<canvas id="c" width="1920" height="1080"></canvas><div class="grain"></div>
+<p class="t" id="a">You don't grow by avoiding the storm.</p>
+<p class="t" id="b"><i>You grow by learning how to stand in it.</i></p>
+<p class="t" id="title">STOIC</p><p class="t" id="sub">A mentor you can talk to, out loud.</p>
+<div id="ui"><div class="brand"><span class="mark"></span>STOIC</div><div id="timer"></div>
+<div class="pillrow"><span class="pill"><span id="dot"></span><span id="status"></span></span></div>
+<p class="t" id="you">People keep judging me.</p>
+<p class="t" id="reply">Their opinions don't change who you are.<br>What would you do if you weren't<br>worried about what they think?</p>
+<div class="ctl">
+<div><svg viewBox="0 0 24 24"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm1 3v2h2V9H5Zm4 0v2h2V9H9Zm4 0v2h2V9h-2Zm4 0v2h2V9h-2ZM7 13v2h10v-2H7Z"/></svg></div>
+<div><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></div>
+<div class="end"><svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85a.99.99 0 0 1-1.4-.02L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.48a1 1 0 0 1-1.4.02 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z"/></svg></div>
+<div><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7l-5 4V6a2 2 0 0 1 2-2Zm2 5v2h12V9H6Zm0 4v2h8v-2H6Z"/></svg></div>
+</div></div>
+<p class="t f" id="f1">Just talk.</p><p class="t f" id="f2">Interrupt any time.</p><p class="t f" id="f3"><i>See every word.</i></p>
+<p class="t" id="e1">STOIC</p><p class="t" id="e2">Stay grounded. <i>Keep growing.</i></p><p class="t" id="e3">Developed by SA Brothers</p>
+<script>
+// Every frame is a pure function of time: window.render(seconds). See render.mjs.
+const DUR=31,FPS=60,$=id=>document.getElementById(id);
+const cl=x=>Math.max(0,Math.min(1,x)),ease=x=>1-Math.pow(1-cl(x),4),io=x=>{x=cl(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const ramp=(t,a,b)=>cl((t-a)/(b-a));
+// split text into words, keeping <i> and <br>
+for(const p of document.querySelectorAll('.t')){const walk=n=>{for(const c of [...n.childNodes]){if(c.nodeType===3){const f=document.createDocumentFragment();
+ for(const w of c.data.split(/(?<=\s)/)){const s=document.createElement('span');s.className='w';s.textContent=w;f.append(s)}c.replaceWith(f)}else walk(c)}};walk(p);p._w=[...p.querySelectorAll('.w')]}
+function text(id,t,inn,out,step=.09,dy=26){const p=$(id);const o=1-ramp(t,out,out+.45);if(t<inn||o<=0){p.style.opacity=0;return}
+ p.style.opacity=o;p._w.forEach((w,i)=>{const k=ease((t-inn-i*step)/.9);w.style.opacity=k;w.style.transform=`translateY(${(1-k)*dy}px)`})}
+// orb path: time, x, y, radius
+const KEY=[[0,960,390,6],[2.2,960,390,120],[7.3,960,390,135],[8.7,960,400,265],[11,960,400,265],[12.3,960,320,165],[20.8,960,320,165],[22.1,560,540,300],[25.6,560,540,300],[27,960,320,160],[31,960,320,166]];
+function orbAt(t){let i=0;while(i<KEY.length-2&&t>=KEY[i+1][0])i++;const a=KEY[i],b=KEY[i+1],k=io((t-a[0])/(b[0]-a[0]));return[1,2,3].map(j=>a[j]+(b[j]-a[j])*k)}
+const storm=t=>ramp(t,.2,2)*(1-io((t-4.2)/3));
+const syll=t=>.35+.4*Math.abs(Math.sin(t*9.1))*Math.abs(Math.sin(t*2.3+.6))+.25*Math.abs(Math.sin(t*14.3+1));
+function target(t){if(t<7.4)return .3*storm(t)*(.6+.4*Math.sin(t*7)*Math.sin(t*3.1));if(t<8.9)return .75*Math.sin(Math.PI*ramp(t,7.6,8.9));
+ if(t>12.4&&t<14)return .12+.3*syll(t);if(t>=14.2&&t<15)return .08+.06*Math.sin(t*9);if(t>=15&&t<19.6)return syll(t);
+ for(const c of[21.7,22.7,23.7])if(t>c&&t<c+.7)return .55*Math.sin(Math.PI*(t-c)/.7);return .05+.04*Math.sin(t*2)}
+const SIM=[];{let l=0,p=0,w=0;for(let i=0;i<=DUR*FPS+1;i++){const t=i/FPS;l+=(target(t)-l)*.12;p+=.008+l*.03+(t>14.2&&t<15?.02:0)+storm(t)*.02;w+=(.35+storm(t)*21);SIM.push([l,p,w])}}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const P=Array.from({length:230},()=>({x:rnd()*2300,y:rnd()*1080,z:.25+rnd()*.75,p:rnd()*6.28}));
+const BL=[[240,178,122,.7,.32,.75,0],[224,114,143,-.5,.38,.7,2.1],[109,75,209,.4,.42,.65,4.2],[255,226,190,-.9,.22,.45,1.3]];
+const x=$('c').getContext('2d');
+function blob(cx,cy,r,rgb,a){const g=x.createRadialGradient(cx,cy,0,cx,cy,r);for(let i=0;i<=8;i++){const k=i/8;g.addColorStop(k,`rgba(${rgb},${a*Math.pow(Math.cos(k*Math.PI/2),2)})`)}x.fillStyle=g;x.fillRect(0,0,1920,1080)}
+window.render=t=>{
+ const [level,ph,wind]=SIM[Math.min(SIM.length-1,Math.round(t*FPS))],s=storm(t),[cx,cy,R]=orbAt(t),fin=ramp(t,.1,1.6);
+ x.globalCompositeOperation='source-over';x.globalAlpha=1;x.fillStyle='#08080a';x.fillRect(0,0,1920,1080);
+ const warm=(1-s*.75)*fin*(1+level*.4),d=Math.sin(t*.22)*90;
+ blob(260+d,120,1000,'107,44,74',.36*warm);blob(1720-d,560,900,'122,74,31',.32*warm);blob(900+d,1150,850,'43,35,80',.6*fin);
+ // wind-driven rain that settles into drifting motes
+ x.lineCap='round';for(const q of P){const px=((q.x-wind*q.z)%2300+2300)%2300-190,py=((q.y+wind*q.z*.22)%1080+1080)%1080+Math.sin(t*.8+q.p)*8*(1-s);
+  const len=s*150*q.z,al=(.07+.26*s*q.z+(1-s)*.13*(.5+.5*Math.sin(t*1.3+q.p)))*fin;
+  // keep the calm eye around the orb
+  const dist=Math.hypot(px-cx,py-cy),eye=cl((dist-R*1.15)/(R*1.1));if(eye<=0)continue;
+  // and thin the rain behind the opening lines
+  const band=1-.8*s*cl(1.5-Math.abs(py-742)/90)*cl(3.2-Math.abs(px+len/2-960)/260);
+  x.strokeStyle=s>.4?`rgba(196,190,214,${al*eye*band})`:`rgba(240,205,170,${al*eye})`;x.lineWidth=1+q.z*1.6;x.beginPath();x.moveTo(px,py);x.lineTo(px+len+.1,py-len*.22);x.stroke()}
+ // orb: same drawing as public/app.js
+ const r=R*(1+level*.12),energy=.62*(1-level*.35);
+ let g=x.createRadialGradient(cx,cy,r*.8,cx,cy,r*1.6);g.addColorStop(0,`rgba(240,160,130,${.14+level*.38})`);g.addColorStop(.5,`rgba(240,160,130,${(.14+level*.38)*.3})`);g.addColorStop(1,'rgba(240,160,130,0)');x.globalAlpha=fin;x.fillStyle=g;x.fillRect(0,0,1920,1080);
+ // rings while listening, and one on each beat
+ const ring=(k,a)=>{if(k<=0||k>=1)return;x.strokeStyle=`rgba(255,240,225,${a*(1-k)})`;x.lineWidth=2;x.beginPath();x.arc(cx,cy,r*(1+ease(k)*(t>12&&t<15?.6:.33)),0,7);x.stroke()};
+ if(t>12.2&&t<14.4)for(const o of[0,.5])ring(((t-12.2)/1.6+o)%1,.28*Math.min(ramp(t,12.2,12.6),1-ramp(t,14,14.4)));ring((t-7.9)/1.8,.5);ring((t-26.8)/1.8,.3);
+ x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();x.fillStyle='#16101c';x.fillRect(cx-r,cy-r,2*r,2*r);x.globalCompositeOperation='lighter';
+ for(const[A,B,C,sp,or,sz,p0]of BL){const a=ph*sp+p0,bx=cx+Math.cos(a)*r*or*(1+level*.4),by=cy+Math.sin(a*1.3)*r*or*(1+level*.4),br=r*sz*(1+level*.15);g=x.createRadialGradient(bx,by,0,bx,by,br);g.addColorStop(0,`rgba(${A},${B},${C},${.85*energy})`);g.addColorStop(1,`rgba(${A},${B},${C},0)`);x.fillStyle=g;x.fillRect(cx-r,cy-r,2*r,2*r)}
+ x.globalCompositeOperation='source-over';g=x.createRadialGradient(cx,cy,r*.55,cx,cy,r);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(8,6,12,.55)');x.fillStyle=g;x.fillRect(cx-r,cy-r,2*r,2*r);
+ const hx=cx-r*.35,hy=cy-r*.45;g=x.createRadialGradient(hx,hy,0,hx,hy,r*.6);g.addColorStop(0,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(cx-r,cy-r,2*r,2*r);x.restore();
+ x.beginPath();x.arc(cx,cy,r,0,7);x.strokeStyle=`rgba(255,255,255,${.1+level*.2})`;x.lineWidth=1.5;x.stroke();x.globalAlpha=1;
+ text('a',t,.9,3.9);text('b',t,4.4,7.3);text('title',t,8,10.9);text('sub',t,8.7,10.9,.05,16);
+ $('ui').style.opacity=ramp(t,11.7,12.3)*(1-ramp(t,20.7,21.2));
+ const sec=Math.max(0,Math.floor(t-11.7))+8;$('timer').textContent='00:'+String(sec).padStart(2,'0');
+ const st=t<14.2?['Listening','#4ade80']:t<15?['Reflecting','#f0b27a']:['Speaking','#e0728f'];$('status').textContent=st[0];$('dot').style.background=st[1];$('dot').style.opacity=t<15?.6+.4*Math.cos(t*(t<14.2?5.2:10)):1;
+ text('you',t,12.6,14.6,.34,10);text('reply',t,15.1,20.8,.19,14);
+ text('f1',t,21.7,25.5);text('f2',t,22.7,25.5);text('f3',t,23.7,25.5);
+ text('e1',t,26.6,99);text('e2',t,27.2,99);text('e3',t,28,99,.06,14);
+ document.body.style.filter=t>30.2?`brightness(${1-ramp(t,30.2,30.95)})`:'';
+};
+render(0);
+if(!location.search.includes('capture')){const t0=performance.now();(function f(){render(((performance.now()-t0)/1000)%DUR);requestAnimationFrame(f)})()}
+</script></body></html>
